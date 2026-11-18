@@ -26,12 +26,16 @@ import java.util.stream.Collectors;
 /**
  * A settings registry read from a file, generated from the cluster this control plane fronts.
  *
- * <p>{@code GET /_cluster/settings_registry} emits it directly, so the whole workflow is a curl:
+ * <p>{@code GET /_clusterless/settings_registry}, served by the data plane plugin, emits it directly, and
+ * {@code tools/dump-capabilities.sh} reads it from every node, intersects the nodes, and writes the result
+ * under {@code settings:} in the capabilities file:
  *
  * <pre>{@code
- * curl 'localhost:9200/_cluster/settings_registry?pretty' -o settings_registry.yaml
- * ../gradlew :server:run --args="--settings-registry settings_registry.yaml"
+ * tools/dump-capabilities.sh http://localhost:9200 http://localhost:9201 > capabilities.yaml
+ * ../gradlew :server:run --args="--capabilities capabilities.yaml"
  * }</pre>
+ *
+ * <p>{@code --settings-registry <file>} loads a registry kept apart instead, such as one curled from a node.
  *
  * <p>A real cluster reports 221 index settings and 801 cluster settings, so the file is around 180 kB.
  *
@@ -126,7 +130,7 @@ public final class DeclaredSettings implements SettingsRegistry {
      * Reads a settings registry, in either of the two shapes it arrives in.
      *
      * <p>The endpoint emits a standalone document with the scopes at the top level, so
-     * {@code curl .../_cluster/settings_registry -o registry.yaml} produces a file this reads directly
+     * {@code curl .../_clusterless/settings_registry -o registry.json} produces a file this reads directly
      * with no tooling in between:
      *
      * <pre>{@code
@@ -135,8 +139,9 @@ public final class DeclaredSettings implements SettingsRegistry {
      * cluster: [ ... ]
      * }</pre>
      *
-     * <p>The same lists are also honoured nested under {@code settings:} inside a capabilities file, for
-     * a deployment that would rather carry one file than two.
+     * <p>The same lists, and their {@code version}, are also read from under {@code settings:} inside a
+     * capabilities file, which is where {@code tools/dump-capabilities.sh} puts them: it is the one command
+     * that gathers everything the control plane learns from the data plane.
      *
      * @return empty when the document has neither shape, so a capabilities file predating this feature
      *         still loads and simply does not enforce settings
@@ -170,7 +175,7 @@ public final class DeclaredSettings implements SettingsRegistry {
                 read(file, scope, entry, exact, patterns);
             }
         }
-        return Optional.of(new DeclaredSettings(root.path("version").asText(null), exact, patterns));
+        return Optional.of(new DeclaredSettings(settings.path("version").asText(null), exact, patterns));
     }
 
     private static boolean hasAnyScope(JsonNode node) {

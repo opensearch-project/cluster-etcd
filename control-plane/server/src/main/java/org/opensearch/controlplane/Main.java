@@ -83,10 +83,9 @@ public final class Main {
             capabilities = DeclaredCapabilities.load(capabilitiesPath);
         }
 
-        // Two files rather than one, because they come from two endpoints with different refresh
-        // cadences and the registry is ~180 kB against the processor list's few hundred bytes. A
-        // capabilities file may still carry the registry under a `settings` key for a deployment that
-        // would rather have one; --settings-registry wins when both are given.
+        // tools/dump-capabilities.sh writes the registry under `settings:` in the capabilities file, so one
+        // file normally carries both. --settings-registry names a registry kept apart, and wins when both
+        // are given.
         SettingsRegistry settings = new PermissiveSettings();
         Path registrySource = settingsRegistryPath != null ? settingsRegistryPath : capabilitiesPath;
         if (registrySource != null) {
@@ -97,8 +96,8 @@ public final class Main {
         if (settings.isEnforcing() == false) {
             System.err.println(
                 "warning: no settings registry, so unknown and static settings are not rejected. "
-                    + "Generate one with: curl '<data-plane-url>/_cluster/settings_registry?pretty' "
-                    + "-o settings_registry.yaml"
+                    + "Generate one with: tools/dump-capabilities.sh <data-plane-url>... "
+                    + "> capabilities.yaml, which carries it"
             );
         }
 
@@ -197,9 +196,10 @@ public final class Main {
               --capabilities <f>  data plane capabilities file; without it, processor types
                                   are not validated. Generate with tools/dump-capabilities.sh
               --settings-registry <f>
-                                  data plane settings registry; without it, unknown and static
-                                  settings are not rejected. Generate with
-                                  curl '<url>/_cluster/settings_registry?pretty' -o <f>
+                                  a settings registry kept apart from --capabilities, which
+                                  normally carries it (tools/dump-capabilities.sh writes it
+                                  there); this one wins. Without any registry, unknown and
+                                  static settings are not rejected
               --dump-routes       print the route table and handler status, then start
               --help              show this message
 

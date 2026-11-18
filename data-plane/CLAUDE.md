@@ -127,7 +127,7 @@ intersected with its routing table; a started copy its primary does not hold in 
 table, because the server rejects it otherwise; a shard whose primary is lost gets an unassigned primary entry, so that
 its started replicas stay open for an in-place promotion; and `StaleReplicas` rebuilds a replica its primary no longer
 holds. An
-unstated replication type is `DOCUMENT`, as in OpenSearch. The build targets OpenSearch main, 3.10.0-SNAPSHOT. The PR
+unstated replication type is `DOCUMENT`, as in OpenSearch. The build targets OpenSearch main, 3.11.0-SNAPSHOT. The PR
 review of the one-repository import was worked through on 2026-09-30.
 
 **Upstream, owned by the user, for M9:** `remoteShardFailed` waits for a cluster manager that never comes
@@ -154,8 +154,10 @@ ingestion needs no cross-shard coordination.
 
 **Upstream, owned by the user:** removing the `RoutingNodes` assertion that every shard has a primary (load-bearing
 for search replicas *and* for docrep replicas, see `PeerRecovery`); the `InternalEngine.trimUnsafeCommits` guard for
-ingestion engines (submitted); a search-replica term pin for rollback. The user's `AbstractScopedSettings` change
-is pending upstream, kept apart deliberately.
+ingestion engines (submitted); a search-replica term pin for rollback. The user's `AbstractScopedSettings` change has
+merged: `getRegisteredSettings()` (#23674, in 3.11.0-SNAPSHOT) is what `GET /_clusterless/settings_registry`
+enumerates for the control plane's settings registry (`SettingsRegistry`). The proposed upstream
+`GET /_cluster/settings_registry` endpoint never went in; this plugin serves it instead.
 
 ## Paths in the one repository
 

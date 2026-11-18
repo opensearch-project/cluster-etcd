@@ -55,8 +55,8 @@ import java.util.List;
  * it in two places rather than one. Locally, it is ignored by the apply path — which passes
  * {@code validateInternalOrPrivateIndex: false} — and refused by the update-settings API with "this setting
  * is managed via a dedicated API". Remotely, it is what stops a <em>user</em> supplying one: these settings
- * appear in {@code GET /_cluster/settings_registry}, which walks the node's live registry and emits each
- * property by name, and the control plane maps {@code InternalIndex} onto {@code NOT_USER_SETTABLE} and
+ * appear in {@code GET /_clusterless/settings_registry}, which this plugin serves from the node's live registry,
+ * emitting each property by name, and the control plane maps {@code InternalIndex} onto {@code NOT_USER_SETTABLE} and
  * refuses it on {@code indices.create} and {@code put_settings} alike. So the property is load-bearing on
  * both sides of the store, and {@code ClusterlessIndexSettingsTests} asserts the far end too.
  *

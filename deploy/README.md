@@ -137,8 +137,9 @@ directory and its node id; the supervisor places by node id.
 **Capabilities.** `up.sh` generates the control plane's `--capabilities` file from the five running nodes
 (`control-plane/tools/dump-capabilities.sh`) and stores it as a ConfigMap, because it carries the minimum node
 version new indices are stamped with: a stale minimum is safe and a too-high one is not. The control plane reads it
-at startup, so the control plane pods wait for the ConfigMap. `_cluster/settings_registry` depends on a proposed
-upstream change; without it `up.sh` writes an empty registry and the control plane accepts any setting.
+at startup, so the control plane pods wait for the ConfigMap. The file also carries the settings registry, read from every
+node's `/_clusterless/settings_registry` and cut to what all of them register; the script says what it dropped on
+stderr, and leaves the section out, so the control plane accepts any setting, if no node serves one.
 
 **The pool.** A Job runs `--define-pool=shared-a` once. That command exits 1 both when the pool is already defined and
 when the store is unreachable, so the Job also reads its log to tell them apart.

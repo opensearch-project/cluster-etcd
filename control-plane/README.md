@@ -644,12 +644,20 @@ changed on an open index. Neither check is possible without knowing what setting
 dynamic — and that cannot be hardcoded here. There are 219 built-in index settings, OpenSearch adds
 more on a semi-regular basis, and plugins register their own.
 
-So it comes from the data plane, which emits it directly — the whole workflow is a curl:
+So it comes from the data plane, which emits it directly from the node's own `ClusterSettings` and
+`IndexScopedSettings` — plugins' settings included — at an endpoint of its own,
+`GET /_clusterless/settings_registry`. The same command that dumps the rest of what the data plane can do reads it
+from every node and writes it into the capabilities file, under `settings:`:
 
 ```bash
-curl 'localhost:9200/_cluster/settings_registry?pretty' -o settings_registry.yaml
-../gradlew :server:run --args="--port 9400 --settings-registry settings_registry.yaml"
+tools/dump-capabilities.sh http://localhost:920{0,1,2,3,4} > capabilities.yaml
+../gradlew :server:run --args="--port 9400 --capabilities capabilities.yaml"
 ```
+
+The endpoint's own document is the same lists with `version` at the top level, JSON by default or `?format=yaml`,
+and `--settings-registry <file>` loads one directly, for a registry kept apart from the capabilities (it wins when
+both are given). A bare `curl -f '<node>/_clusterless/settings_registry' -o settings_registry.json` makes one; `-f`
+matters, since a node without the clusterless plugin answers 404 and the file would otherwise hold the error.
 
 ```yaml
 version: "3.9.0"
@@ -663,13 +671,12 @@ cluster:
   - {key: "cluster.remote.*.seeds",            kind: affix,  properties: [Dynamic, NodeScope]}
 ```
 
-**Its own file, not folded into `capabilities.yaml`** — a reversal of what this section first proposed,
-and worth saying why. The one-file argument was that two snapshots drift. But the two come from
-different endpoints with different refresh cadences, the registry is ~180 kB against the processor
-list's few hundred bytes, and the endpoint emits a standalone document that a plain curl already puts
-in exactly the right shape. Making the dump script merge them would add tooling to avoid a second
-`--` flag. A capabilities file carrying the same lists under a `settings` key is still accepted, for a
-deployment that prefers one file; `--settings-registry` wins when both are given.
+**One command, one file.** This section once argued for keeping the registry in a file of its own, because it
+comes from a different endpoint, is ~180 kB against the processor list's few hundred bytes, and a bare curl
+already yields the right shape. That was reversed: there is more to learn from the data plane before starting than
+a processor list, and the useful thing is that an operator runs `dump-capabilities.sh` once and passes one file.
+Anything further the control plane needs from the data plane belongs in that script as one more section. The
+standalone `--settings-registry` file remains for a deployment that wants it, and wins when both are given.
 
 **Three entry kinds, and the reason is not fussiness.** OpenSearch splits its registered settings into
 ordinary keys and *complex matchers*, and eight of the 221 index settings are the latter — including
@@ -690,16 +697,23 @@ registry: **an `affix` key always contains a `*`, and a `prefix` key never does 
 *"`Final`"* — a setting with neither property is static, and keying off `Final` alone would let most
 static settings through.
 
-**Status:** implemented on both sides, and `indices.put_settings` is the first consumer. The data plane exposes
-`GET /_cluster/settings_registry` (pending upstream in OpenSearch),
-and `SettingsRegistry` / `DeclaredSettings` / `PermissiveSettings` consume it. A real 3.9.0 cluster
+**Status:** implemented on both sides, and `indices.put_settings` is the first consumer. The data plane serves
+`GET /_clusterless/settings_registry` (`data-plane/FINDINGS_FROM_THE_CONTROL_PLANE.md`, item 2), and
+`SettingsRegistry` / `DeclaredSettings` / `PermissiveSettings` consume it. A real 3.9.0 cluster
 reports **221 index settings and 801 cluster settings**; the file is ~180 kB and loads in about 100 ms.
 Consumed by `indices.put_settings` and `cluster.put_settings`, which are the reason it exists.
 
-**A note on heterogeneous clusters.** The capabilities generator *excludes* a processor present on only
-some nodes, since the control plane should not accept a definition whose success depends on where it
-runs. A setting present on only some nodes is a different thing — a misconfiguration, usually a plugin
-installed unevenly — and should be reported loudly rather than silently dropped.
+**A note on heterogeneous clusters.** The endpoint answers for the node asked and knows nothing of the
+fleet, so a file generated from one node is only as good as that node. The capabilities generator
+*excludes* a processor present on only some nodes, since the control plane should not accept a definition
+whose success depends on where it runs. A setting present on only some nodes is a different thing — a
+misconfiguration, usually a plugin installed unevenly — and should be reported loudly rather than silently
+dropped. `tools/dump-capabilities.sh` does exactly that for the registry: given every data node's URL, it keeps
+an entry only when every node registers it with the same kind and the same properties, and prints each entry it
+drops on stderr with the nodes that disagree. The section is sorted by key, one entry per line, so a re-run
+diffs to the settings that moved, and its `version` is the lowest node version. If no node serves a registry the
+section is left out, with a warning, and the control plane accepts any setting; if only *some* do, the script
+fails, since an intersection that silently skipped a node would hold that node's settings to nothing.
 
 ### Cluster settings: two scopes, uninterpreted
 
@@ -1537,7 +1551,7 @@ request would normally get. Verified, and reproduced.
 - **Mapping merge has no conflict detection.** Two templates disagreeing about a field's type produce a
   last-writer-wins mapping rather than the rejection a real cluster raises. Belongs with
   `indices.put_mapping`.
-- **Settings existence and permission are validated; values are not.** With a `--settings-registry`,
+- **Settings existence and permission are validated; values are not.** With a settings registry (the `settings:` section of the capabilities file, or `--settings-registry`),
   every write path rejects an unknown or private setting as a real cluster does. What is not checked is
   whether a *value* is well-formed, so `index.replication.type: "segment"` is accepted here and rejected
   there (which insists on `SEGMENT`), and an incomplete analyzer definition is accepted here and fails
