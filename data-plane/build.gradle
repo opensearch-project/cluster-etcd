@@ -5,16 +5,19 @@
 
 buildscript {
     ext {
-        // 3.10.0-SNAPSHOT is the version on OpenSearch main. 3.9 was the first release with the clusterless
-        // server path this plugin steers (LocalClusterService, LocalDiscovery and LocalShardStateAction), but a
-        // clusterless node needs fixes to that path that are on main only, such as LocalShardStateAction failing a
-        // shard locally. Build and install main once before building here:
+        // Built against OpenSearch main (3.10.0-SNAPSHOT), the same default as ml-commons. 3.9 was the first upstream
+        // release with the clusterless server path this plugin steers (LocalClusterService, LocalDiscovery and
+        // LocalShardStateAction), and fixes to that path, such as LocalShardStateAction failing a shard locally,
+        // are on main only; the server it runs on has to carry them. Snapshots resolve from the OpenSearch snapshot
+        // repository below, or from a local install:
         //
         //     cd /path/to/OpenSearch && ./gradlew publishToMavenLocal
         //
-        // Overridable, because the plugin itself compiles against anything with ClusterPlugin.isClusterless() and
-        // ClusterApplierService, both of which are older than 3.9.
-        opensearch_version = System.getProperty('opensearch.version', '3.10.0-SNAPSHOT')
+        // To build against another version, pass -Dopensearch.version=<version>. It must carry
+        // IngestionConsumerFactory.createShardConsumer(String, int, IndexMetadata), which the tests implement, and a
+        // Jackson no older than supervisor/build.gradle.kts pins. Builds with 3.10.0 or later.
+        
+        opensearch_version = System.getProperty("opensearch.version") ?: file('../opensearch.version').text.trim()
         isSnapshot = 'true' == System.getProperty('build.snapshot', 'true')
         opensearch_build = opensearch_version.tokenize('-')[0] + '.0'
         if (isSnapshot) {
@@ -54,4 +57,16 @@ configure(project(':plugin')) {
 apply plugin: 'base'
 ['assemble', 'check', 'build', 'clean'].each { name ->
     tasks.named(name) { dependsOn ":plugin:${name}" }
+}
+
+// updateVersion: Task to auto increment to the next development iteration
+task updateVersion {
+    onlyIf { System.getProperty('newVersion') }
+    doLast {
+        ext.newVersion = System.getProperty('newVersion')
+        println "Setting version to ${newVersion}."
+        // String tokenization to support -SNAPSHOT
+        // Every build reads the default from the one file, so this is the only place that has to change
+        rootProject.file('../opensearch.version').text = newVersion.tokenize('-')[0] + '-SNAPSHOT\n'
+    }
 }

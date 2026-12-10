@@ -103,3 +103,18 @@ dependencies {
 application {
     mainClass.set("org.opensearch.controlplane.Main")
 }
+
+// The project is named "server" inside the control-plane build, which alone says nothing about what the
+// archive holds once it leaves the build directory.
+distributions {
+    main {
+        distributionBaseName.set("control-plane-server")
+        // src/dist/bin holds start-control-plane.sh. Archives do not keep the file's own mode, so without
+        // this it unpacks without the execute bit, unlike the launcher the plugin generates.
+        contents {
+            filesMatching("bin/*.sh") {
+                permissions { unix("rwxr-xr-x") }
+            }
+        }
+    }
+}

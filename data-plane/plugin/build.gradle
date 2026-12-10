@@ -33,6 +33,8 @@ dependencies {
 // which has no dependencies at all by design.
 thirdPartyAudit.enabled = false
 loggerUsageCheck.enabled = false
+// logger-usage is not published for a release, and a disabled task's inputs are still resolved.
+loggerUsageCheck.classpath = files()
 
 // No need to validate pom, as we do not upload to maven/sonatype
 validateNebulaPom.enabled = false
@@ -151,7 +153,10 @@ testClusters.all {
     // This installs our plugin into the testClusters
     plugin(project.tasks.bundlePlugin.archiveFile)
 
-    firstNodeIndex = startNode
+    // Newer build-tools only; older releases always number nodes from 0.
+    if (it.hasProperty('firstNodeIndex')) {
+        firstNodeIndex = startNode
+    }
 
     setting 'clusterless.store', "file://${clusterlessStore}"
     setting 'clusterless.node.pool', 'shared-a'
