@@ -34,3 +34,15 @@ dependencies {
 application {
     mainClass.set("org.opensearch.supervisor.app.Main")
 }
+
+// src/dist/bin holds start-supervisor.sh. Archives do not keep the file's own mode, so without this it unpacks
+// without the execute bit, unlike the launcher the application plugin generates.
+distributions {
+    main {
+        contents {
+            filesMatching("bin/*.sh") {
+                permissions { unix("rwxr-xr-x") }
+            }
+        }
+    }
+}

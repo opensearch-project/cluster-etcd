@@ -183,10 +183,15 @@ Note that `PluginBuildPlugin` registers `run` but attaches no cluster to it — 
 automatically — so `plugin/build.gradle` creates and uses one. It also has to set `clusterless.store`, since
 there is no default and a node without one refuses to start.
 
-The plugin builds against **OpenSearch main (3.10.0-SNAPSHOT)**. 3.9 was the first release carrying the clusterless
-server path it steers (`LocalClusterService`, `LocalDiscovery`, `LocalShardStateAction`), but fixes to that path
-are on main only. Build an OpenSearch checkout of main once (`cd /path/to/OpenSearch && ./gradlew
-publishToMavenLocal`) before building here. `-Dopensearch.version=` builds against another version.
+The plugin builds against **OpenSearch main (3.11.0-SNAPSHOT)** by default. 3.9 was the first
+upstream release carrying the clusterless server path it steers (`LocalClusterService`, `LocalDiscovery`,
+`LocalShardStateAction`), and fixes to that path are on main only, so the server it runs on has to carry them.
+Snapshots resolve from the OpenSearch snapshot repository, or from a local install
+(`cd /path/to/OpenSearch && ./gradlew publishToMavenLocal`). To build against another version, pass
+`-Dopensearch.version=<version>`.
+The version has to carry the pull-based ingestion API the tests implement
+(`IngestionConsumerFactory.createShardConsumer(String, int, IndexMetadata)`), and a Jackson no older than the one
+`supervisor/build.gradle.kts` pins. Builds with 3.10.0 or newer versions.
 
 ### Configuration
 

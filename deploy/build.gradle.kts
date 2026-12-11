@@ -14,9 +14,9 @@ plugins {
     `java-base`
 }
 
-// The same property, read the same way, as data-plane/build.gradle, so the plugin and the distribution it is
+// The same source (-Dopensearch.version, else ../opensearch.version) as data-plane/build.gradle, so the plugin and the distribution it is
 // installed into cannot be taken at different versions.
-val opensearchVersion: String = System.getProperty("opensearch.version", "3.10.0-SNAPSHOT")
+val opensearchVersion: String = System.getProperty("opensearch.version") ?: file("../opensearch.version").readText().trim()
 val etcdBackend = "org.opensearch.controlplane:store-etcd:0.1.0-SNAPSHOT"
 
 fun Configuration.javaRuntime() {
