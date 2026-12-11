@@ -183,7 +183,7 @@ Note that `PluginBuildPlugin` registers `run` but attaches no cluster to it — 
 automatically — so `plugin/build.gradle` creates and uses one. It also has to set `clusterless.store`, since
 there is no default and a node without one refuses to start.
 
-The plugin builds against **OpenSearch main (3.10.0-SNAPSHOT)** by default, matching ml-commons. 3.9 was the first
+The plugin builds against **OpenSearch main (3.11.0-SNAPSHOT)** by default. 3.9 was the first
 upstream release carrying the clusterless server path it steers (`LocalClusterService`, `LocalDiscovery`,
 `LocalShardStateAction`), and fixes to that path are on main only, so the server it runs on has to carry them.
 Snapshots resolve from the OpenSearch snapshot repository, or from a local install

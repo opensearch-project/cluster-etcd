@@ -17,7 +17,6 @@
 #                                                                                CP_STORE is not set)
 #   CP_CLUSTER_NAME       --cluster-name       cluster_name reported by GET /    default opensearch
 #   CP_CAPABILITIES       --capabilities       data plane capabilities file      (none)
-#   CP_SETTINGS_REGISTRY  --settings-registry  data plane settings registry file (none)
 #   CP_DUMP_ROUTES        --dump-routes        print the route table before starting, when "true"
 #                                                                                default false
 #
@@ -76,7 +75,6 @@ add_option --store "${store_from_env}"
 add_option --data-path "${CP_DATA_PATH:-}"
 add_option --cluster-name "${CP_CLUSTER_NAME}"
 add_option --capabilities "${CP_CAPABILITIES:-}"
-add_option --settings-registry "${CP_SETTINGS_REGISTRY:-}"
 case "${CP_DUMP_ROUTES}" in
   true) args+=(--dump-routes) ;;
   false) ;;
@@ -84,10 +82,10 @@ case "${CP_DUMP_ROUTES}" in
 esac
 
 # Files are checked here because a typo in a path otherwise surfaces as a stack trace from the JVM.
-for var in CP_CAPABILITIES CP_SETTINGS_REGISTRY; do
-  file="${!var:-}"
-  [ -z "${file}" ] || [ -f "${file}" ] || { echo "${var}: no such file: ${file}" >&2; exit 2; }
-done
+
+cp_file="${!CP_CAPABILITIES:-}"
+[ -z "${cp_file}" ] || [ -f "${cp_file}" ] || { echo "${CP_CAPABILITIES}: no such file: ${cp_file}" >&2; exit 2; }
+
 
 # exec so that signals sent to this script (e.g. by a process supervisor) reach the JVM directly. The unquoted
 # option variables are split on whitespace on purpose; "lib/*" is expanded by the JVM, not the shell.

@@ -152,12 +152,7 @@ if (clusterlessNodes != 1) {
 testClusters.all {
     // This installs our plugin into the testClusters
     plugin(project.tasks.bundlePlugin.archiveFile)
-
-    // Newer build-tools only; older releases always number nodes from 0.
-    if (it.hasProperty('firstNodeIndex')) {
-        firstNodeIndex = startNode
-    }
-
+    
     setting 'clusterless.store', "file://${clusterlessStore}"
     setting 'clusterless.node.pool', 'shared-a'
     if (clusterlessCoordinating) {
