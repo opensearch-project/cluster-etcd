@@ -5,7 +5,7 @@
 
 buildscript {
     ext {
-        // Built against OpenSearch main (3.10.0-SNAPSHOT), the same default as ml-commons. 3.9 was the first upstream
+        // Built against OpenSearch main (3.10.0-SNAPSHOT). 3.9 was the first upstream
         // release with the clusterless server path this plugin steers (LocalClusterService, LocalDiscovery and
         // LocalShardStateAction), and fixes to that path, such as LocalShardStateAction failing a shard locally,
         // are on main only; the server it runs on has to carry them. Snapshots resolve from the OpenSearch snapshot
