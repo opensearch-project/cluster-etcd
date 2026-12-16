@@ -37,6 +37,7 @@ import org.opensearch.clusterless.publish.IndicesServiceShardSizes;
 import org.opensearch.clusterless.publish.LocalCapacityProbe;
 import org.opensearch.clusterless.publish.NodePublisher;
 import org.opensearch.clusterless.rest.ClusterManagerActionFilter;
+import org.opensearch.clusterless.rest.RestClusterlessSettingsRegistryAction;
 import org.opensearch.clusterless.rest.RestClusterlessStatusAction;
 import org.opensearch.clusterless.store.StoreConnection;
 import org.opensearch.clusterless.tenant.TenantIndexNameResolver;
@@ -364,7 +365,10 @@ public class ClusterlessPlugin extends Plugin implements ClusterPlugin, ActionPl
         IndexNameExpressionResolver indexNameExpressionResolver,
         Supplier<DiscoveryNodes> nodesInCluster
     ) {
-        return List.of(new RestClusterlessStatusAction(() -> publisher, () -> poller));
+        return List.of(
+            new RestClusterlessStatusAction(() -> publisher, () -> poller),
+            new RestClusterlessSettingsRegistryAction(clusterSettings, indexScopedSettings)
+        );
     }
 
     /**

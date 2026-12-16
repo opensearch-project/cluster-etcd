@@ -44,10 +44,12 @@ plugin would overwrite it, which is survivable but lets a user put a misleading 
 operator reads during an incident. The settings registry the control plane was built around handles it, and
 it needs nothing from this repository beyond the `InternalIndex` property:
 
-- `GET /_cluster/settings_registry` renders every setting in the node's **live** `IndexScopedSettings` —
-  which is the registry `SettingsModule` built from the built-ins *plus* `Plugin.getSettings()` — and emits
-  each `Setting.Property` by `name()`. The endpoint's own javadoc gives the reason: so a consumer need not
-  hardcode a list that goes stale "on the next upgrade or the next plugin install".
+- `GET /_clusterless/settings_registry`, served by this plugin (`RestClusterlessSettingsRegistryAction`), renders
+  every setting in the node's **live** `IndexScopedSettings` and `ClusterSettings` — the registries
+  `SettingsModule` built from the built-ins *plus* `Plugin.getSettings()` — through
+  `AbstractScopedSettings.getRegisteredSettings()`, and emits each `Setting.Property` by `name()`. So a consumer
+  need not hardcode a list that goes stale on the next upgrade or the next plugin install. (It was once a proposed
+  upstream `GET /_cluster/settings_registry`, which never went in; only the accessor did, #23674, for 3.11.)
 - The control plane snapshots that into `settings_registry.json`, and `DeclaredSettings` maps the literal
   strings `InternalIndex` and `PrivateIndex` onto `Updateability.NOT_USER_SETTABLE`.
 - `SettingsValidation.check` refuses those on `indices.create`, `put_settings` and the template puts —
@@ -862,9 +864,10 @@ Same environment the supervisor's `WORKING_NOTES.md` describes, and its notes ho
     payloads are rewritable on purpose.
 - **An OpenSearch checkout must be installed to mavenLocal** (`./gradlew publishToMavenLocal` there) for the
   Gradle build to resolve. **Do not let a test here depend on an unmerged
-  server change**: `ClusterlessIndexSettingsTests` called `IndexScopedSettings.getRegisteredSettings()`, which
-  lives on an OpenSearch branch, and this whole build went red the day that branch stopped being checked out.
-  A test that can be broken by which branch a sibling repository is on is a test that will be.
+  server change**: `ClusterlessIndexSettingsTests` called `IndexScopedSettings.getRegisteredSettings()` while it
+  lived on an OpenSearch branch, and this whole build went red the day that branch stopped being checked out.
+  A test that can be broken by which branch a sibling repository is on is a test that will be. The method has
+  since merged (#23674, in 3.11.0-SNAPSHOT, which the build now targets), so the dependency is on main.
 - **Commits are signed**, and signing needs an interactive authorisation the
   sandbox cannot answer, so `git commit` hangs rather than failing. Stage the work, write the message to a
   file, and let a human run `git commit -F`.

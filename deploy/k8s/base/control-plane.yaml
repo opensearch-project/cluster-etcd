@@ -42,8 +42,6 @@ spec:
             - etcd://etcd:2379/opensearch
             - --capabilities
             - /etc/control-plane/capabilities.yaml
-            - --settings-registry
-            - /etc/control-plane/settings_registry.json
           env:
             - name: JDK_JAVA_OPTIONS
               value: -Xms128m -Xmx256m

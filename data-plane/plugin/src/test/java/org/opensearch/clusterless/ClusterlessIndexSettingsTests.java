@@ -133,7 +133,7 @@ public class ClusterlessIndexSettingsTests extends OpenSearchTestCase {
         // The other half of protecting these keys, and it needs no code here at all -- which is why it is
         // worth a test, since nothing else in this repository would notice it breaking.
         //
-        // GET /_cluster/settings_registry renders every setting in this node's live IndexScopedSettings,
+        // GET /_clusterless/settings_registry renders every setting in this node's live IndexScopedSettings,
         // emitting each Setting.Property by name(). The control plane snapshots that
         // (settings_registry.json), and DeclaredSettings maps the literal strings "InternalIndex" and
         // "PrivateIndex" onto Updateability.NOT_USER_SETTABLE, which SettingsValidation refuses on
@@ -146,15 +146,12 @@ public class ClusterlessIndexSettingsTests extends OpenSearchTestCase {
         IndexScopedSettings registry = registryWith(new ClusterlessPlugin().getSettings());
 
         for (Setting<?> identity : ClusterlessIndexSettings.all()) {
-            // Asked one key at a time rather than by enumerating the registry, and deliberately: the
-            // enumeration this really wants is `getRegisteredSettings()`, which is the endpoint's own accessor
-            // and lives on an OpenSearch branch that has not merged. Depending on it here made this build red
-            // whenever `../OpenSearch` was on anything else, which is not a thing a test should be able to do
-            // to a repository. `get` is equivalent for the keys this loop covers: it resolves through
-            // `getRaw`, which consults `keySettings` then `complexMatchers` -- the same two maps the
-            // enumeration unions -- and the assertion below pins every one of these keys as exact. Worth
-            // moving back to the enumeration once that API is in a released OpenSearch, because it would also
-            // catch a setting registered under a *different* key than the one it reports.
+            // Asked one key at a time rather than by enumerating the registry. `getRegisteredSettings()`, the
+            // enumeration the endpoint uses, has since merged, but `get` is equivalent for the keys this loop
+            // covers: it resolves through `getRaw`, which consults `keySettings` then `complexMatchers`, the same
+            // two maps the enumeration unions, and the assertion below pins every one of these keys as exact.
+            // The enumeration would also catch a setting registered under a *different* key than the one it
+            // reports, which SettingsRegistryTests covers for the endpoint itself.
             assertNotNull(identity.getKey() + " would not appear in the settings registry", registry.get(identity.getKey()));
 
             List<String> propertyNames = new ArrayList<>();

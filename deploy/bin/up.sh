@@ -103,18 +103,12 @@ forward() { # index
 }
 for ((i = 0; i < replicas; i++)); do forward "$i"; done
 "$REPO/control-plane/tools/dump-capabilities.sh" "${urls[@]}" > "$generated/capabilities.yaml"
-# Depends on a proposed upstream change. Without it the control plane runs permissive about settings, which is
-# what an empty registry means to it.
-if ! curl -sf "${urls[0]}/_cluster/settings_registry" -o "$generated/settings_registry.json"; then
-  echo "this OpenSearch has no _cluster/settings_registry; the control plane will accept any setting" >&2
-  echo '{}' > "$generated/settings_registry.json"
-fi
 cleanup
 pids=()
 
 before="$(k get configmap control-plane-capabilities -o jsonpath='{.metadata.resourceVersion}' 2>/dev/null || true)"
 k create configmap control-plane-capabilities \
-  --from-file="$generated/capabilities.yaml" --from-file="$generated/settings_registry.json" \
+  --from-file="$generated/capabilities.yaml" \
   --dry-run=client -o yaml | k apply -f -
 after="$(k get configmap control-plane-capabilities -o jsonpath='{.metadata.resourceVersion}')"
 # The control plane reads the file once, at startup.

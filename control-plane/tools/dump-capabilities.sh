@@ -17,11 +17,15 @@
 # maintained by hand would drift -- causing the control plane to reject definitions that would
 # actually have worked.
 #
-# Four sources, because a cluster reports these capabilities in four places:
-#   GET /_nodes                   processor types, intersected below, and each data node version
-#   GET /_script_language         scripting languages and their contexts
-#   GET /_script_context          scripting contexts and their method signatures
-#   GET /_ingest/processor/grok   the built-in grok pattern library
+# Five sources, because a cluster reports these capabilities in five places:
+#   GET /_nodes                       processor types, intersected below, and each data node version
+#   GET /_script_language             scripting languages and their contexts
+#   GET /_script_context              scripting contexts and their method signatures
+#   GET /_ingest/processor/grok       the built-in grok pattern library
+#   GET /_clusterless/settings_registry   every index and cluster setting a node registers, from EACH node
+#
+# This is the one command for everything the control plane learns from the data plane before it starts. A new
+# thing to learn belongs here as a new section, so that an operator runs one command and passes one file.
 #
 # The last three are also operations the control plane serves, and for those the capability data
 # *is* the response -- there is nothing to compute from it. So each is emitted only when its query
@@ -33,6 +37,15 @@
 # Expect a large file. The grok library alone is several hundred patterns and _script_context runs to
 # a few hundred method signatures, so a full dump is a few thousand lines against roughly sixty for
 # processors alone. It is generated, and diffing it is how you see a data plane change.
+#
+# The settings registry is intersected across the nodes named, like the processor types, and for the same
+# reason: a setting registered on some nodes only (a plugin installed unevenly, or a rolling upgrade half done)
+# is one the control plane cannot answer for correctly. An entry is kept only when EVERY node has it with the
+# same kind and the same properties, and every entry dropped is reported on stderr with the nodes that disagree.
+# It lands under `settings:`, which --capabilities reads; --settings-registry still takes a registry of its own
+# and wins over this section. If NO node serves a registry the section is left out, with a warning, and the
+# control plane accepts any setting. If SOME do, the script fails: an intersection that skipped a node would
+# quietly hold that node settings to nothing.
 #
 # Run this against the cluster this control plane fronts, and re-run it when plugins change.
 #
@@ -69,12 +82,36 @@ languages_json="$(curl -fsS -m 30 "$URL/_script_language" 2>/dev/null || true)"
 contexts_json="$(curl -fsS -m 30 "$URL/_script_context" 2>/dev/null || true)"
 grok_json="$(curl -fsS -m 30 "$URL/_ingest/processor/grok" 2>/dev/null || true)"
 
+# The registry is fetched per node, into files, because it is ~180 kB per node and not guaranteed to be one line.
+# A node without the clusterless plugin answers 404 (curl -f), which counts as "serves none".
+registry_dir="$(mktemp -d)"
+trap 'rm -rf "$registry_dir"' EXIT
+registry_count=0
+registry_unserved=()
+n=0
+for url in "$@"; do
+  if curl -fsS -m 60 "$url/_clusterless/settings_registry" -o "$registry_dir/$n.json" 2>/dev/null; then
+    registry_count=$((registry_count + 1))
+  else
+    rm -f "$registry_dir/$n.json"
+    registry_unserved+=("$url")
+  fi
+  n=$((n + 1))
+done
+if [ "$registry_count" -gt 0 ] && [ "${#registry_unserved[@]}" -gt 0 ]; then
+  echo "error: ${registry_unserved[*]} did not serve /_clusterless/settings_registry while the other nodes did;" >&2
+  echo "       an intersection without them would hold their settings to nothing. Fix them or drop them from the list." >&2
+  exit 1
+fi
+
 # One response per line. OpenSearch escapes newlines inside JSON strings, so a response never spans
 # lines and this stays unambiguous -- which matters for grok patterns, whose values are dense with
 # backslashes.
 { printf '%s\n' "$#"; printf '%s' "$node_responses"; printf '%s\n%s\n%s\n' \
   "${languages_json:-}" "${contexts_json:-}" "${grok_json:-}"; } | python3 -c '
-import json, sys
+import json, os, sys
+
+registry_dir = sys.argv[1]
 
 lines = sys.stdin.read().split("\n")
 node_urls = int(lines[0])
@@ -166,6 +203,68 @@ if minimum_version:
     print("# an upgrade completes. Lower than the truth is safe; higher is not.")
     print(f"minimum_node_version: {scalar(minimum_version)}")
 
+def settings_registry():
+    registries = []
+    for name in sorted(os.listdir(registry_dir)):
+        try:
+            with open(os.path.join(registry_dir, name)) as f:
+                registry = json.load(f)
+        except json.JSONDecodeError as e:
+            sys.exit(f"error: a settings registry response was not JSON ({e})")
+        if not isinstance(registry, dict) or "index" not in registry or "cluster" not in registry:
+            sys.exit("error: a node answered /_clusterless/settings_registry, but not with a registry")
+        registries.append(registry)
+    return registries
+
+
+def intersect_settings(registries, scope):
+    # Returns the entries every node has with one shape, and reports the rest on stderr.
+    per_node = [{e["key"]: e for e in r[scope]} for r in registries]
+    kept, dropped = [], 0
+    for key in sorted(set().union(*[set(m) for m in per_node])):
+        present = [m[key] for m in per_node if key in m]
+        shapes = {json.dumps([e["kind"], sorted(e.get("properties") or [])]) for e in present}
+        if len(present) < len(per_node):
+            dropped += 1
+            print(f"dropped {scope} setting [{key}]: registered on {len(present)} of {len(per_node)} nodes", file=sys.stderr)
+        elif len(shapes) > 1:
+            dropped += 1
+            detail = "; ".join(sorted(shapes))
+            print(f"dropped {scope} setting [{key}]: nodes disagree on its kind and properties: {detail}", file=sys.stderr)
+        else:
+            kept.append({"key": key, "kind": present[0]["kind"], "properties": present[0].get("properties") or []})
+    return kept, dropped
+
+
+registries = settings_registry()
+if not registries:
+    print("warning: no node served /_clusterless/settings_registry, so the settings section is left out and the "
+          "control plane will accept any setting", file=sys.stderr)
+else:
+    index, dropped_index = intersect_settings(registries, "index")
+    cluster, dropped_cluster = intersect_settings(registries, "cluster")
+    versions = [r["version"] for r in registries if r.get("version")]
+    settings_version = min(versions, key=version_key).split("-")[0] if versions else None
+    if len({v.split("-")[0] for v in versions}) > 1:
+        print(f"warning: the nodes report different settings versions ({chr(44).join(sorted(set(versions)))}); "
+              f"the section says {settings_version}, the lowest", file=sys.stderr)
+    print(f"settings registry from {len(registries)} node(s): {len(index)} index settings, {len(cluster)} cluster "
+          f"settings, {dropped_index + dropped_cluster} dropped", file=sys.stderr)
+
+    print()
+    print("# From GET /_clusterless/settings_registry on every node, keeping only what all of them register with")
+    print("# the same kind and properties. The control plane validates setting names and updateability with it;")
+    print("# without it any setting is accepted. Sorted by key, so a re-dump diffs to the settings that moved.")
+    print("settings:")
+    if settings_version:
+        print(f"  version: {scalar(settings_version)}")
+    for scope, entries in (("index", index), ("cluster", cluster)):
+        print(f"  {scope}:" if entries else f"  {scope}: []")
+        for entry in entries:
+            props = ", ".join(scalar(p) for p in entry["properties"])
+            key, kind = scalar(entry["key"]), scalar(entry["kind"])
+            print(f"    - {{key: {key}, kind: {kind}, properties: [{props}]}}")
+
 if languages:
     print()
     print("# From GET /_script_language. With this present the control plane serves")
@@ -243,4 +342,4 @@ if grok:
         print("grok_patterns:")
         for name, pattern in patterns.items():
             print(f"  {scalar(name)}: {scalar(pattern)}")
-'
+' "$registry_dir"

@@ -23,7 +23,7 @@ Every command runs from the repository root, one terminal per service. The store
 
 ## Before you start
 
-- **Java 21**, and an OpenSearch main (3.10.0-SNAPSHOT) build in mavenLocal: `cd /path/to/OpenSearch && ./gradlew publishToMavenLocal`.
+- **Java 21**, and an OpenSearch main (3.11.0-SNAPSHOT) build in mavenLocal: `cd /path/to/OpenSearch && ./gradlew publishToMavenLocal`.
 - Ports 9200–9204 and 9300–9304 (data nodes) and 9250 (control plane) free.
 - A fresh store, if an earlier run left one:
 
@@ -50,25 +50,24 @@ While a node is up, capture what the data plane can do, for the control plane to
 ```bash
 control-plane/tools/dump-capabilities.sh http://localhost:920{0,1,2,3,4} > /tmp/capabilities.yaml \
     && mv /tmp/capabilities.yaml control-plane/capabilities.yaml
-curl -sf 'http://localhost:9200/_cluster/settings_registry' -o control-plane/settings_registry.json
 ```
 
-`capabilities.yaml` (processor types, script languages and contexts, and the oldest data-node version, which new
-indices are created at) is committed, so regenerate it only if the data plane's plugins or OpenSearch version
-changed. Name every node: a clusterless node reports only itself under `_nodes`. `_cluster/settings_registry` depends on a proposed upstream OpenSearch change; if the
-OpenSearch in mavenLocal does not include it, the request fails (`no handler found for uri`) and writes nothing, and
-the control plane runs without `--settings-registry` and accepts any setting.
+`capabilities.yaml` is everything the control plane learns from the data plane: processor types, script languages and
+contexts, the oldest data-node version (which new indices are created at), and the settings registry. It is committed,
+so regenerate it only if the data plane's plugins or OpenSearch version changed. Name every node: a clusterless node
+reports only itself, under `_nodes` and under `_clusterless/settings_registry` alike. The script keeps only the
+settings every node registers and reports on stderr what it dropped. If no node serves a registry (the plugin is not
+running) the settings section is left out and the control plane accepts any setting; if only some do, the script
+fails.
 
 ## 2. Control plane
 
 ```bash
 ./gradlew :control-plane:server:run --args="--store file://$PWD/data-plane/plugin/build/clusterless-store \
-    --port 9250 --capabilities $PWD/control-plane/capabilities.yaml \
-    --settings-registry $PWD/control-plane/settings_registry.json"
+    --port 9250 --capabilities $PWD/control-plane/capabilities.yaml"
 ```
 
-Drop `--settings-registry` if step 1 could not produce the file. Paths are absolute because the task runs in
-`control-plane/server`. Port 9250 keeps it clear of the nodes; its own default is 9200.
+Paths are absolute because the task runs in `control-plane/server`. Port 9250 keeps it clear of the nodes; its own default is 9200.
 
 Create a pull-based index, which needs no document writes: each shard reads its own file.
 

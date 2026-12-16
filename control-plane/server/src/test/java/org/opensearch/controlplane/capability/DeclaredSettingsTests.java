@@ -21,7 +21,7 @@ import static org.opensearch.controlplane.capability.SettingsRegistry.Scope;
 import static org.opensearch.controlplane.capability.SettingsRegistry.Updateability;
 
 /**
- * The settings registry, read from the format {@code GET /_cluster/settings_registry} emits.
+ * The settings registry, read from the format {@code GET /_clusterless/settings_registry} emits.
  *
  * <p>The fixture is deliberately a real cross-section rather than a toy: an exact dynamic setting, an
  * exact static one, the {@code index.analysis.} group prefix that would break a keys-only registry, an
@@ -30,7 +30,7 @@ import static org.opensearch.controlplane.capability.SettingsRegistry.Updateabil
 class DeclaredSettingsTests {
 
     /**
-     * The shape {@code GET /_cluster/settings_registry} emits: scopes at the top level, no wrapper.
+     * The shape {@code GET /_clusterless/settings_registry} emits: scopes at the top level, no wrapper.
      * A cross-section of the real thing rather than a toy — an exact dynamic setting, an exact static
      * one, one with no {@code Dynamic} property at all, the {@code index.analysis.} group prefix that
      * would break a keys-only registry, a cluster affix with the hole in the middle, and a private
@@ -58,6 +58,27 @@ class DeclaredSettingsTests {
           index:
             - {key: "index.number_of_replicas", kind: exact, properties: [Dynamic, IndexScope]}
         """;
+
+    /** The shape tools/dump-capabilities.sh writes: quoted scalars in flow mappings, and the version inside the section. */
+    @Test
+    void readsTheSectionTheCapabilitiesDumpWrites(@TempDir Path dir) throws Exception {
+        DeclaredSettings settings = load(dir, """
+            processors:
+              ingest: ["append"]
+            settings:
+              version: "3.10.0"
+              index:
+                - {key: "index.number_of_shards", kind: "exact", properties: ["Final", "IndexScope"]}
+                - {key: "index.analysis.", kind: "prefix", properties: ["IndexScope"]}
+              cluster:
+                - {key: "cluster.remote.*.seeds", kind: "affix", properties: ["Dynamic", "NodeScope"]}
+            """);
+
+        assertEquals("3.10.0", settings.version());
+        assertEquals(Updateability.FINAL, settings.updateabilityOf(Scope.INDEX, "index.number_of_shards"));
+        assertTrue(settings.isKnown(Scope.INDEX, "index.analysis.analyzer.my.type"));
+        assertTrue(settings.isKnown(Scope.CLUSTER, "cluster.remote.other.seeds"));
+    }
 
     private DeclaredSettings load(Path dir, String yaml) throws IOException {
         Path file = dir.resolve("capabilities.yaml");
